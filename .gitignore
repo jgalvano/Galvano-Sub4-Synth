@@ -1,0 +1,6 @@
+build/
+cmake-build-*/
+.vs/
+.idea/
+*.o
+engine_test

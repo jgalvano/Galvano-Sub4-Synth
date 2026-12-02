@@ -1,0 +1,62 @@
+name: Compilar Galvano Sub4 Synth
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  motor:
+    name: Pruebas del motor DSP
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar y ejecutar
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -o engine_test Tests/engine_test.cpp
+          ./engine_test
+
+  plugin:
+    name: Plugin (${{ matrix.os_name }})
+    needs: motor
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            os_name: Windows
+          - os: macos-latest
+            os_name: macOS
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Compilar
+        run: cmake --build build --config Release --parallel
+
+      - name: Reunir archivos (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item -Recurse "build/GalvanoSub4_artefacts/Release/VST3/Galvano Sub4 Synth.vst3" dist/
+          Copy-Item LEEME.md dist/
+
+      - name: Reunir archivos (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p dist
+          cp -R "build/GalvanoSub4_artefacts/Release/VST3/Galvano Sub4 Synth.vst3" dist/
+          cp -R "build/GalvanoSub4_artefacts/Release/AU/Galvano Sub4 Synth.component" dist/
+          cp LEEME.md dist/
+          # Firma ad-hoc para que macOS acepte cargar el plugin en Apple Silicon.
+          codesign --force --deep --sign - "dist/Galvano Sub4 Synth.vst3"
+          codesign --force --deep --sign - "dist/Galvano Sub4 Synth.component"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Galvano-Sub4-Synth-${{ matrix.os_name }}
+          path: dist
